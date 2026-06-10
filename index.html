@@ -280,7 +280,7 @@ fn fs(
     let G = textureSampleLevel(pressureRead, pressureSampler, uv, 0.0).x;
     let d = textureSample(velocityRead, velSampler, uv);
     
-    return c;
+    return vec4f(G,0,0,1);
 }
 
 @compute @workgroup_size(8,8)
@@ -347,17 +347,17 @@ fn computeDivergence(
             topVel.y -
             bottomVel.y
         ) * 0.5;
-
-    textureStore(
+            textureStore(
         divergenceWrite,
         vec2i(gid.xy),
         vec4f(
-            divergence,
+            1,
             0.0,
             0.0,
             0.0
         )
     );
+
 }
 
 
@@ -439,7 +439,7 @@ fn pressureSolve(
         pressureWrite,
         vec2i(gid.xy),
         vec4f(
-            pressure,
+            1,
             0.0,
             0.0,
             0.0
@@ -489,6 +489,8 @@ fn advect(
     @builtin(global_invocation_id)
     gid : vec3<u32>
 ) {
+
+
 
     let size =
         vec2f(
@@ -733,6 +735,11 @@ let texel =
 
 
 `;
+const pressureTexA = createTexture("r32float");
+const pressureTexB = createTexture("r32float");
+
+
+
 
 const readbackBuffers = [
   device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
@@ -773,7 +780,7 @@ device.createShaderModule({
     code: shader
 });
 const divergence =
-createPingPong("r32float");
+createTexture("r32float");
 
 function createTexture(format) {
 
@@ -807,14 +814,12 @@ function swap(field) {
 
     [field.read, field.write] =
     [field.write, field.read];
-
 }
 
-const velocity =
-createPingPong("rgba16float");
 
-const dye =
-createPingPong("rgba16float");
+
+const dyeTexA = createTexture("rgba16float");
+const dyeTexB = createTexture("rgba16float");
 
 
 
@@ -971,6 +976,29 @@ const pressureLayout = device.createBindGroupLayout({
         }
     ]
 });
+
+const pressureBindA = device.createBindGroup({
+    layout: pressureLayout,
+    entries: [
+        { binding: 0, resource: pressureTexA.createView() },
+        { binding: 1, resource: pressureTexB.createView() },
+        { binding: 2, resource: divergence.createView() },
+        { binding: 3, resource: pressureSampler },
+        { binding: 4, resource: divergence.createView() }
+    ]
+});
+
+const pressureBindB = device.createBindGroup({
+    layout: pressureLayout,
+    entries: [
+        { binding: 0, resource: pressureTexB.createView() },
+        { binding: 1, resource: pressureTexA.createView() },
+        { binding: 2, resource: divergence.createView() },
+        { binding: 3, resource: pressureSampler},
+        { binding: 4, resource: divergence.createView() }
+    ]
+});
+
 const velocityLayout =
 device.createBindGroupLayout({
 
@@ -1085,68 +1113,69 @@ function createVelocityBind() {
     });
 
 }
-function createPressureBind() {
-    return device.createBindGroup({
-        layout: pressureLayout,
-        entries: [
-            {
-                binding: 0,
-                resource: pressure.read.createView()
-            },
-            {
-                binding: 1,
-                resource: pressure.write.createView()
-            },
-            {
-                binding: 2,
-                resource: divergence.read.createView()
-            },
-            {
-                binding: 3,
-                resource: pressureSampler
-            },
-            {
-                binding: 4,
-                resource: divergence.write.createView()
-            }
-        ]
-    });
-}
-let pressureBind;
-function createDyeBind() {
 
-    return device.createBindGroup({
 
-        layout: dyeLayout,
-
-        entries: [
-
-            {
-                binding: 0,
-                resource:
-                    dye.read.createView()
-            },
-
-            {
-                binding: 1,
-                resource:
-                    dye.write.createView()
-            },{
-
-              binding:2,
-              resource:linearSampler
-            }
-        ]
-    });
-}
+let currentPressureBind = pressureBindA;
 
 
 
-let velocityBind =
-createVelocityBind();
 
-let dyeBind =
-createDyeBind();
+
+const velocityTexA = createTexture("rgba16float");
+const velocityTexB = createTexture("rgba16float");
+
+const dyeBindA = device.createBindGroup({
+    layout: dyeLayout,
+    entries: [
+        { binding: 0, resource: dyeTexA.createView() },
+        { binding: 1, resource: dyeTexB.createView() },
+        { binding: 2, resource: linearSampler }
+    ]
+});
+const dyeBindB = device.createBindGroup({
+    layout: dyeLayout,
+    entries: [
+        { binding: 0, resource: dyeTexB.createView() },
+        { binding: 1, resource: dyeTexA.createView() },
+        { binding: 2, resource: linearSampler }
+    ]
+});
+const velocityBindA = device.createBindGroup({
+    layout: velocityLayout,
+    entries: [
+        {
+            binding: 0,
+            resource: velocityTexA.createView()
+        },
+        {
+            binding: 1,
+            resource: velocityTexB.createView()
+        },
+        {
+            binding: 2,
+            resource: linearSampler
+        }
+    ]
+});
+const velocityBindB = device.createBindGroup({
+    layout: velocityLayout,
+    entries: [
+        {
+            binding: 0,
+            resource: velocityTexB.createView()
+        },
+        {
+            binding: 1,
+            resource: velocityTexA.createView()
+        },
+        {
+            binding: 2,
+            resource: linearSampler
+        }
+    ]
+});
+let currentDyeBind = dyeBindA;
+let currentVelocityBind = velocityBindA;
 const projectPipeline =
 device.createComputePipeline({
 
@@ -1204,10 +1233,9 @@ device.createComputePipeline({
     }
 
 });
-const pressure =
-createPingPong("r32float");
 
-pressureBind = createPressureBind();
+
+
 
 
 
@@ -1302,7 +1330,7 @@ let mouseY = 0;
 let lastX = 0;
 let lastY = 0;
 
-
+let RAH = false;
 
 let leftPressed = 0;
 let rightPressed = 0;
@@ -1531,60 +1559,67 @@ async function frame(now) {
 
     computePass.setBindGroup(
         1,
-        velocityBind
+        currentVelocityBind
     );
 
     computePass.setBindGroup(
         2,
-        dyeBind
+        currentDyeBind
     );
-    computePass.setBindGroup(3, pressureBind);
+    computePass.setBindGroup(3, currentPressureBind);
     computePass.dispatchWorkgroups(
         Math.ceil(GRID_W / 8),
         Math.ceil(GRID_H / 8)
     );
 
-    swap(velocity);
-    velocityBind =
-    createVelocityBind();
+
+
+currentVelocityBind =
+    currentVelocityBind === velocityBindA
+        ? velocityBindB
+        : velocityBindA;
 
     
 if(1 == 1) {
 
 computePass.setPipeline(divergencePipeline);
 computePass.setBindGroup(0, uniformBind);
-computePass.setBindGroup(1, velocityBind);
-computePass.setBindGroup(3, pressureBind);
+computePass.setBindGroup(1, currentVelocityBind);
+computePass.setBindGroup(3, currentPressureBind);
 
 computePass.dispatchWorkgroups(
     Math.ceil(GRID_W / 8),
     Math.ceil(GRID_H / 8)
 );
-swap(divergence);
+
 
 }
-
 
 if(1 == 1){
     computePass.setPipeline(
         pressurePipeline
     );
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 10; i++) {
     // Alternate between bind groups
-    computePass.setBindGroup(3, pressureBind);
+    computePass.setBindGroup(3, currentPressureBind);
     computePass.dispatchWorkgroups(
     Math.ceil(GRID_W / 8),
     Math.ceil(GRID_H / 8));
-    swap(pressure);  // Swap your buffer references
-    pressureBind = createPressureBind(); // Recreate bind group with new buffer references
+     // Swap your buffer references
+    
+    currentPressureBind =
+  (currentPressureBind === pressureBindA)
+    ? pressureBindB
+    : pressureBindA;
 }   
+currentPressureBind = pressureReadBind;
 }
 
 if(1 == 1){
 computePass.setPipeline(projectPipeline);
 computePass.setBindGroup(0, uniformBind);
-computePass.setBindGroup(1, velocityBind);
-computePass.setBindGroup(3, pressureBind);
+computePass.setBindGroup(1, currentVelocityBind);
+computePass.setBindGroup(3, currentPressureBind);
 computePass.dispatchWorkgroups(
     Math.ceil(GRID_W / 8),
     Math.ceil(GRID_H / 8)
@@ -1593,7 +1628,7 @@ if(1 == 1){
     for (let i = 0; i < 10; i++) {
         computePass.setPipeline(mixPipeline);
     computePass.setBindGroup(0, uniformBind);
-    computePass.setBindGroup(2, dyeBind);
+    computePass.setBindGroup(2, currentDyeBind);
     computePass.dispatchWorkgroups(
         Math.ceil(GRID_W / 8),
         Math.ceil(GRID_H / 8)
@@ -1610,7 +1645,7 @@ if (1== 1){
     new Uint32Array([0,0,0]));
     computePass.setPipeline(soundPipeline);
     computePass.setBindGroup(0, uniformBind);
-    computePass.setBindGroup(1, velocityBind);
+    computePass.setBindGroup(1, currentVelocityBind);
 
 computePass.dispatchWorkgroups(
     Math.ceil(GRID_W / 8),
@@ -1664,13 +1699,13 @@ pendingReadbacks.push({
         uniformBind
     );
 
-    renderPass.setBindGroup(1,velocityBind)
+    renderPass.setBindGroup(1,currentVelocityBind)
 
     renderPass.setBindGroup(
         2,
-        dyeBind
+        currentDyeBind
     );
-    renderPass.setBindGroup(3, pressureBind);
+    renderPass.setBindGroup(3, currentPressureBind);
 
 
     renderPass.draw(6);
@@ -1697,8 +1732,8 @@ if (item && item.frame < currentFrame - 2) {
         const vorticitySum = data[1];
         const samples = data[2];
         if (samples > 0) {
-            avgVelocity = velocitySum / (samples * 1000) / 210;
-            avgVorticity = vorticitySum / (samples * 1000) / 210;
+            avgVelocity = velocitySum / (samples * 1000) / 206.0;
+            avgVorticity = vorticitySum / (samples * 1000) / 206.0;
             console.log(avgVelocity, avgVorticity);
         }
 
@@ -1722,19 +1757,26 @@ const err =
 
 
 
-    swap(velocity);
-    swap(dye);
+
+
+currentVelocityBind =
+    currentVelocityBind === velocityBindA
+        ? velocityBindB
+        : velocityBindA;
+
+    currentDyeBind =
+    currentDyeBind === dyeBindA
+        ? dyeBindB
+        : dyeBindA;
+
+
 
 
 
 
 // Destroy it
 
-    velocityBind =
-    createVelocityBind();
 
-    dyeBind =
-    createDyeBind();
 
 
     requestAnimationFrame(frame);
