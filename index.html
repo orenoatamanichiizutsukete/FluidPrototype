@@ -280,7 +280,7 @@ fn fs(
     let G = textureSampleLevel(pressureRead, pressureSampler, uv, 0.0).x;
     let d = textureSample(velocityRead, velSampler, uv);
     
-    return vec4f(1,0,0,1);
+    return vec4f(b,0,0,1);
 }
 
 @compute @workgroup_size(8,8)
@@ -352,7 +352,7 @@ fn computeDivergence(
         divergenceWrite,
         vec2i(gid.xy),
         vec4f(
-            divergence,
+            1,
             0.0,
             0.0,
             0.0
