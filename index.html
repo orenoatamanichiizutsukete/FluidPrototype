@@ -235,7 +235,6 @@ fn soundStats(
         &soundData.sampleCount,
         1u
     );
-    
 }
 
 @vertex
@@ -587,7 +586,7 @@ let texel =
             mouseData.mouseVelocity * 2000.0,
             influence + rightInfluence
         );
-    finalVelocity *= 0.99999;
+    finalVelocity *= 0.99;
 
     //let center = textureSampleLevel(dyeRead, dyeSampler, uv, 0.0);
     //let center = dye;
@@ -1609,8 +1608,9 @@ if (1== 1){
     soundBuffer,
     0,
     new Uint32Array([0,0,0]));
-
-
+    computePass.setPipeline(soundPipeline);
+    computePass.setBindGroup(0, uniformBind);
+    computePass.setBindGroup(1, velocityBind);
 
 computePass.dispatchWorkgroups(
     Math.ceil(GRID_W / 8),
@@ -1620,6 +1620,7 @@ computePass.dispatchWorkgroups(
 }
     computePass.end();
 
+    
     const rb = readbackBuffers[readIndex];
 encoder.copyBufferToBuffer(soundBuffer, 0, rb, 0, 16);
 
@@ -1695,10 +1696,9 @@ if (item && item.frame < currentFrame - 2) {
         const velocitySum = data[0];
         const vorticitySum = data[1];
         const samples = data[2];
-        console.log(velocitySum, vorticitySum, samples);
         if (samples > 0) {
-            avgVelocity = velocitySum / (samples * 1000);
-            avgVorticity = vorticitySum / (samples * 1000);
+            avgVelocity = velocitySum / (samples * 1000) / 210;
+            avgVorticity = vorticitySum / (samples * 1000) / 210;
             console.log(avgVelocity, avgVorticity);
         }
 
