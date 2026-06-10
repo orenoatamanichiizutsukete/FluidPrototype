@@ -280,7 +280,7 @@ fn fs(
     let G = textureSampleLevel(pressureRead, pressureSampler, uv, 0.0).x;
     let d = textureSample(velocityRead, velSampler, uv);
     
-    return vec4f(G,0,0,1);
+    return vec4f(1,0,0,1);
 }
 
 @compute @workgroup_size(8,8)
@@ -347,17 +347,17 @@ fn computeDivergence(
             topVel.y -
             bottomVel.y
         ) * 0.5;
-            textureStore(
+
+    textureStore(
         divergenceWrite,
         vec2i(gid.xy),
         vec4f(
-            1,
+            divergence,
             0.0,
             0.0,
             0.0
         )
     );
-
 }
 
 
@@ -439,7 +439,7 @@ fn pressureSolve(
         pressureWrite,
         vec2i(gid.xy),
         vec4f(
-            1,
+            pressure,
             0.0,
             0.0,
             0.0
@@ -489,8 +489,6 @@ fn advect(
     @builtin(global_invocation_id)
     gid : vec3<u32>
 ) {
-
-
 
     let size =
         vec2f(
@@ -780,7 +778,7 @@ device.createShaderModule({
     code: shader
 });
 const divergence =
-createTexture("r32float");
+createPingPong("r32float");
 
 function createTexture(format) {
 
@@ -814,6 +812,7 @@ function swap(field) {
 
     [field.read, field.write] =
     [field.write, field.read];
+
 }
 
 
@@ -982,9 +981,9 @@ const pressureBindA = device.createBindGroup({
     entries: [
         { binding: 0, resource: pressureTexA.createView() },
         { binding: 1, resource: pressureTexB.createView() },
-        { binding: 2, resource: divergence.createView() },
+        { binding: 2, resource: divergence.read.createView() },
         { binding: 3, resource: pressureSampler },
-        { binding: 4, resource: divergence.createView() }
+        { binding: 4, resource: divergence.write.createView() }
     ]
 });
 
@@ -993,9 +992,9 @@ const pressureBindB = device.createBindGroup({
     entries: [
         { binding: 0, resource: pressureTexB.createView() },
         { binding: 1, resource: pressureTexA.createView() },
-        { binding: 2, resource: divergence.createView() },
-        { binding: 3, resource: pressureSampler},
-        { binding: 4, resource: divergence.createView() }
+        { binding: 2, resource: divergence.read.createView() },
+        { binding: 3, resource: pressureSampler },
+        { binding: 4, resource: divergence.write.createView() }
     ]
 });
 
@@ -1591,9 +1590,10 @@ computePass.dispatchWorkgroups(
     Math.ceil(GRID_W / 8),
     Math.ceil(GRID_H / 8)
 );
-
+swap(divergence);
 
 }
+
 
 if(1 == 1){
     computePass.setPipeline(
@@ -1612,7 +1612,6 @@ if(1 == 1){
     ? pressureBindB
     : pressureBindA;
 }   
-currentPressureBind = pressureReadBind;
 }
 
 if(1 == 1){
