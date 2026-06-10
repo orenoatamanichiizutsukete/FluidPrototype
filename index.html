@@ -107,6 +107,9 @@ var<uniform> brush : vec4f;
 @group(0) @binding(3)
 var<uniform> additionalData : AdditionalData;
 
+@group(0) @binding(4)
+var<storage, read_write> soundData : SoundData;
+
 @group(1) @binding(0)
 var velocityRead :
 texture_2d<f32>;
@@ -146,8 +149,7 @@ texture_2d<f32>;
 @group(2) @binding(1)
 var dyeWrite :
 texture_storage_2d<rgba16float, write>;
-@group(4) @binding(0)
-var<storage, read_write> soundData : SoundData;
+
 
 struct VSOut {
     @builtin(position) pos : vec4f,
@@ -233,6 +235,7 @@ fn soundStats(
         &soundData.sampleCount,
         1u
     );
+    
 }
 
 @vertex
@@ -735,6 +738,7 @@ let texel =
 const readbackBuffers = [
   device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
   device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
+  device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
 ];
 
 let readIndex = 0;
@@ -854,6 +858,13 @@ document.addEventListener("contextmenu", (e) => {
     e.preventDefault();
 });
 
+const soundBuffer = device.createBuffer({
+    size: 16,
+    usage:
+        GPUBufferUsage.STORAGE |
+        GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST
+});
+
 const uniformLayout =
 device.createBindGroupLayout({
 
@@ -895,7 +906,14 @@ device.createBindGroupLayout({
     buffer:{
         type:"uniform"
         }
+    },
+    {
+    binding:4,
+    visibility: GPUShaderStage.COMPUTE | GPUShaderStage.FRAGMENT,
+    buffer:{
+        type:"storage"
     }
+}
     ]
 
 });
@@ -1033,34 +1051,11 @@ device.createBindGroup({
     layout: uniformLayout,
 
     entries: [
-
-        {
-            binding: 0,
-            resource: {
-                buffer: mouseBuffer
-            }
-        },
-
-        {
-            binding: 1,
-            resource: {
-                buffer: paramsBuffer
-            }
-        },
-
-        {
-            binding: 2,
-            resource: {
-                buffer: brushBuffer
-            }
-        },
-        {
-        binding:3,
-        resource:{
-            buffer: additionalBuffer
-        }
-    }
-
+        { binding: 0, resource: { buffer: mouseBuffer } },
+        { binding: 1, resource: { buffer: paramsBuffer } },
+        { binding: 2, resource: { buffer: brushBuffer } },
+        { binding: 3, resource: { buffer: additionalBuffer } },
+        { binding: 4, resource: { buffer: soundBuffer } }
     ]
 
 });
@@ -1356,12 +1351,7 @@ const audioCtx = new AudioContext();
 let avgVelocity = 0;
 let avgVorticity = 0;
 
-const soundBuffer = device.createBuffer({
-    size: 8,
-    usage:
-        GPUBufferUsage.STORAGE |
-        GPUBufferUsage.COPY_SRC
-});
+
 
 const bufferSize = audioCtx.sampleRate * 2;
 const buffer = audioCtx.createBuffer(
@@ -1376,8 +1366,10 @@ for (let i = 0; i < bufferSize; i++) {
   data[i] = Math.random() * 2 - 1;
 }
 
+let currentFrame = 0;
 
-
+const filter = audioCtx.createBiquadFilter();
+const gain = audioCtx.createGain();
 
 let playAudio = false;
 window.addEventListener("pointerdown", async () => {
@@ -1388,7 +1380,7 @@ window.addEventListener("pointerdown", async () => {
 noise.buffer = buffer;
 noise.loop = true;
 
-const filter = audioCtx.createBiquadFilter();
+
 
 filter.type = "bandpass";
 filter.frequency.value = 1000;
@@ -1398,7 +1390,7 @@ noise.connect(filter);
 filter.connect(audioCtx.destination);
 noise.start();
 
-const gain = audioCtx.createGain();
+
 
 gain.gain.value = 0;
 
@@ -1479,17 +1471,7 @@ let frames = 0;
 device.lost.then(info => {
     console.error("DEVICE LOST", info);
 });
-const soundLayout = device.createBindGroupLayout({
-    entries: [
-        {
-            binding: 0,
-            visibility: GPUShaderStage.COMPUTE,
-            buffer: {
-                type: "storage"
-            }
-        }
-    ]
-});
+
 const soundPipeline = device.createComputePipeline({
     layout: device.createPipelineLayout({
         bindGroupLayouts: [
@@ -1497,7 +1479,6 @@ const soundPipeline = device.createComputePipeline({
             velocityLayout,
             dyeLayout,
             pressureLayout,
-            soundLayout
         ]
     }),
     compute: {
@@ -1506,21 +1487,12 @@ const soundPipeline = device.createComputePipeline({
     }
 });
 
-const soundBindGroup = device.createBindGroup({
-    layout: soundLayout,
-    entries: [
-        {
-            binding: 0,
-            resource: {
-                buffer: soundBuffer
-            }
-        }
-    ]
-});
+const pendingReadbacks = [];
 async function frame(now) {
 
-
-    console.log("PLAYING")
+    currentFrame++;
+    
+    
     frames++;
 
     if (now - lastTime >= 500) {
@@ -1539,13 +1511,7 @@ async function frame(now) {
 
     updateMouse();
 
-    if(playAudio){
-        gain.gain.value =
-    Math.min(avgVorticity * 0.05, 1.0);
 
-filter.frequency.value =
-    300 + avgVelocity * 3000;
-    }
 
     const encoder =
     device.createCommandEncoder();
@@ -1614,6 +1580,7 @@ if(1 == 1){
     pressureBind = createPressureBind(); // Recreate bind group with new buffer references
 }   
 }
+
 if(1 == 1){
 computePass.setPipeline(projectPipeline);
 computePass.setBindGroup(0, uniformBind);
@@ -1634,6 +1601,7 @@ if(1 == 1){
     );
 
 }
+}
 
 }
 if (1== 1){
@@ -1642,45 +1610,23 @@ if (1== 1){
     0,
     new Uint32Array([0,0,0]));
 
-    
-computePass.setPipeline(soundPipeline);
-computePass.setBindGroup(4, soundBindGroup);
+
 
 computePass.dispatchWorkgroups(
     Math.ceil(GRID_W / 8),
     Math.ceil(GRID_H / 8));
 
-    encoder.copyBufferToBuffer(
-    soundBuffer,
-    0,
-    readbackBuffer,
-    0,
-    16
-);
-const rb = readbackBuffers[readIndex];
-
-encoder.copyBufferToBuffer(soundBuffer, 0, rb, 0, 16);
-
-rb.mapAsync(GPUMapMode.READ).then(() => {
-    const data = new Uint32Array(rb.getMappedRange());
-    // use data here safely
-    rb.unmap();
-});
-
-readIndex = (readIndex + 1) % readbackBuffers.length;
-
-
 
 }
-
-
-}
-
-
     computePass.end();
 
+    const rb = readbackBuffers[readIndex];
+encoder.copyBufferToBuffer(soundBuffer, 0, rb, 0, 16);
 
-
+pendingReadbacks.push({
+    buffer: rb,
+    frame: currentFrame
+});
 
 
     const renderPass =
@@ -1738,36 +1684,43 @@ device.queue.submit([
 
 await device.queue.onSubmittedWorkDone();
 
-const data =
-    new Uint32Array(
-        readbackBuffer.getMappedRange()
-    );
+const item = pendingReadbacks[0];
 
+if (item && item.frame < currentFrame - 2) {
+    pendingReadbacks.shift();
+
+    item.buffer.mapAsync(GPUMapMode.READ).then(() => {
+        const data = new Uint32Array(item.buffer.getMappedRange());
+
+        const velocitySum = data[0];
+        const vorticitySum = data[1];
+        const samples = data[2];
+        console.log(velocitySum, vorticitySum, samples);
+        if (samples > 0) {
+            avgVelocity = velocitySum / (samples * 1000);
+            avgVorticity = vorticitySum / (samples * 1000);
+            console.log(avgVelocity, avgVorticity);
+        }
+
+        item.buffer.unmap();
+    });
+}
     
 const velocitySum = data[0];
 const vorticitySum = data[1];
 const samples = data[2];
 
-avgVelocity =
-    velocitySum /
-    (samples * 1000);
-
-avgVorticity =
-    vorticitySum /
-    (samples * 1000);
-
-readbackBuffer.unmap();
-
 filter.frequency.value =
-    200 + avgVelocity * 4000;
+200 + avgVelocity * 4000;
+gain.gain.value = Math.min(avgVorticity * 0.03, 1.0);
 
-gain.gain.value =
-    Math.min(avgVorticity * 0.03, 1.0);
+readIndex = (readIndex + 1) % readbackBuffers.length;
+
 
 const err =
     await device.popErrorScope();
 
-console.log(err);
+
 
     swap(velocity);
     swap(dye);
