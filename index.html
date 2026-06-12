@@ -181,7 +181,7 @@ fn soundStats(
             0.0
         ).xy;
 
-    let speed = length(center);
+    let speed = abs(center.x) + abs(center.y);
 
     let left =
         textureSampleLevel(
@@ -280,7 +280,7 @@ fn fs(
     let G = textureSampleLevel(pressureRead, pressureSampler, uv, 0.0).x;
     let d = textureSample(velocityRead, velSampler, uv);
     
-    return vec4f(b,0,0,1);
+    return c;
 }
 
 @compute @workgroup_size(8,8)
@@ -352,7 +352,7 @@ fn computeDivergence(
         divergenceWrite,
         vec2i(gid.xy),
         vec4f(
-            1,
+            divergence,
             0.0,
             0.0,
             0.0
@@ -777,6 +777,8 @@ const shaderModule =
 device.createShaderModule({
     code: shader
 });
+const divergenceTexA = createTexture("r32float");
+const divergenceTexB = createTexture("r32float")
 const divergence =
 createPingPong("r32float");
 
@@ -979,22 +981,22 @@ const pressureLayout = device.createBindGroupLayout({
 const pressureBindA = device.createBindGroup({
     layout: pressureLayout,
     entries: [
-        { binding: 0, resource: pressureTexA.createView() },
-        { binding: 1, resource: pressureTexB.createView() },
-        { binding: 2, resource: divergence.read.createView() },
+        { binding: 0, resource: pressureTexA.createView()},
+        { binding: 1, resource: pressureTexB.createView()},
+        { binding: 2, resource: divergence.read.createView()},
         { binding: 3, resource: pressureSampler },
-        { binding: 4, resource: divergence.write.createView() }
+        { binding: 4, resource: divergence.write.createView()}
     ]
 });
 
 const pressureBindB = device.createBindGroup({
     layout: pressureLayout,
     entries: [
-        { binding: 0, resource: pressureTexB.createView() },
-        { binding: 1, resource: pressureTexA.createView() },
-        { binding: 2, resource: divergence.read.createView() },
+        { binding: 0, resource: pressureTexB.createView()},
+        { binding: 1, resource: pressureTexA.createView()},
+        { binding: 2, resource: divergence.write.createView()},
         { binding: 3, resource: pressureSampler },
-        { binding: 4, resource: divergence.write.createView() }
+        { binding: 4, resource: divergence.read.createView()}
     ]
 });
 
@@ -1194,6 +1196,7 @@ device.createComputePipeline({
     }
 
 });
+
 const divergencePipeline =
 device.createComputePipeline({
 
@@ -1413,7 +1416,6 @@ filter.frequency.value = 1000;
 filter.Q.value = 0.5;
 
 noise.connect(filter);
-filter.connect(audioCtx.destination);
 noise.start();
 
 
@@ -1578,7 +1580,8 @@ currentVelocityBind =
         ? velocityBindB
         : velocityBindA;
 
-    
+currentPressureBind = pressureBindA
+
 if(1 == 1) {
 
 computePass.setPipeline(divergencePipeline);
@@ -1590,7 +1593,11 @@ computePass.dispatchWorkgroups(
     Math.ceil(GRID_W / 8),
     Math.ceil(GRID_H / 8)
 );
-swap(divergence);
+
+currentPressureBind = pressureBindB
+
+// WE"RE EDITING DIVERGENCE PRESSURE BIND B SHOWING RED, NOW WE JUST NEED TO MAKE IT SO PRESSURE BIND A SHOW RED
+
 
 }
 
@@ -1717,7 +1724,7 @@ device.queue.submit([
     encoder.finish()
 ]);
 
-await device.queue.onSubmittedWorkDone();
+
 
 const item = pendingReadbacks[0];
 
@@ -1733,7 +1740,7 @@ if (item && item.frame < currentFrame - 2) {
         if (samples > 0) {
             avgVelocity = velocitySum / (samples * 1000) / 206.0;
             avgVorticity = vorticitySum / (samples * 1000) / 206.0;
-            console.log(avgVelocity, avgVorticity);
+
         }
 
         item.buffer.unmap();
