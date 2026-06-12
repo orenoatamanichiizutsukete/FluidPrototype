@@ -16,7 +16,7 @@ html, body {
     width: 100vw;
     height: 100vh;
     display: block;
-    image-rendering: pixelated;
+    image-rendering: auto;
 }
 
 #fps {
@@ -466,7 +466,11 @@ let texel =
     1.0 / vec2f(
         size
     );
-
+        let pos =
+    vec2i(
+        i32(gid.x),
+        i32(gid.y)
+    );
 let center = textureSampleLevel(dyeRead, dyeSampler, uv, 0.0);
 
 let left   = textureSampleLevel(dyeRead, dyeSampler, uv - vec2f(texel.x, 0.0), 0.0);
@@ -478,7 +482,16 @@ let alpha = 1.0; // how much old value stays
 let beta = 4.0 + alpha;
 
 let result =
-    (left + right + top + bottom + alpha * center) / beta;} 
+    (left + right + top + bottom + alpha * center) / beta;
+    
+        textureStore(
+        dyeWrite,
+        pos,
+        result
+    );
+    
+    } 
+
 
 
 
@@ -713,7 +726,7 @@ let texel =
         ) * 0.5;
 
     // REMOVE DIVERGENCE
-    vel -= (gradient * 2);
+    vel -= (gradient * 3);
         let pos =
     vec2i(
         i32(gid.x),
@@ -1376,57 +1389,58 @@ canvas.addEventListener(
 
     }
 );
-const audioCtx = new AudioContext();
+
 let avgVelocity = 0;
 let avgVorticity = 0;
 
 
+let audioCtx;
+let filter;
+let gain;
+let noise;
+let data
+let currentFrame = 0;
+let playAudio = false;
+let buffer;
 
+window.addEventListener("pointerdown", async () => {
+    if (audioCtx) return;
+
+    audioCtx = new AudioContext();
 const bufferSize = audioCtx.sampleRate * 2;
-const buffer = audioCtx.createBuffer(
+
+ buffer = audioCtx.createBuffer(
   1,
   bufferSize,
   audioCtx.sampleRate
 );
 
-const data = buffer.getChannelData(0);
+data = buffer.getChannelData(0);
 
 for (let i = 0; i < bufferSize; i++) {
   data[i] = Math.random() * 2 - 1;
 }
 
-let currentFrame = 0;
 
-const filter = audioCtx.createBiquadFilter();
-const gain = audioCtx.createGain();
 
-let playAudio = false;
-window.addEventListener("pointerdown", async () => {
-    if (audioCtx.state === "suspended") {
-        await audioCtx.resume();
+ filter = audioCtx.createBiquadFilter();
+ gain = audioCtx.createGain();
 
-        const noise = audioCtx.createBufferSource();
+noise = audioCtx.createBufferSource();
 noise.buffer = buffer;
 noise.loop = true;
-
-
-
-filter.type = "bandpass";
+filter.type = "highpass";
 filter.frequency.value = 1000;
 filter.Q.value = 0.5;
-
 noise.connect(filter);
 noise.start();
-
-
-
 gain.gain.value = 0;
-
 filter.connect(gain);
 gain.connect(audioCtx.destination);
 playAudio = true;
-    }
-}, { once: true });
+
+});
+
 
 
 
@@ -1631,7 +1645,11 @@ computePass.dispatchWorkgroups(
     Math.ceil(GRID_H / 8)
 );
 if(1 == 1){
-    for (let i = 0; i < 10; i++) {
+        currentDyeBind =
+    currentDyeBind === dyeBindA
+        ? dyeBindB
+        : dyeBindA;
+    for (let i = 0; i < 1; i++) {
         computePass.setPipeline(mixPipeline);
     computePass.setBindGroup(0, uniformBind);
     computePass.setBindGroup(2, currentDyeBind);
@@ -1639,7 +1657,10 @@ if(1 == 1){
         Math.ceil(GRID_W / 8),
         Math.ceil(GRID_H / 8)
     );
-
+        currentDyeBind =
+    currentDyeBind === dyeBindA
+        ? dyeBindB
+        : dyeBindA;
 }
 }
 
@@ -1738,22 +1759,27 @@ if (item && item.frame < currentFrame - 2) {
         const vorticitySum = data[1];
         const samples = data[2];
         if (samples > 0) {
-            avgVelocity = velocitySum / (samples * 1000) / 206.0;
-            avgVorticity = vorticitySum / (samples * 1000) / 206.0;
+            avgVorticity = vorticitySum / (samples * 1000) / 50
+            avgVelocity = velocitySum / (samples * 1000) / 50
+
 
         }
 
         item.buffer.unmap();
     });
 }
-    
+if(playAudio){
+
 const velocitySum = data[0];
 const vorticitySum = data[1];
 const samples = data[2];
 
 filter.frequency.value =
 200 + avgVelocity * 4000;
+
 gain.gain.value = Math.min(avgVorticity * 0.03, 1.0);
+}
+
 
 readIndex = (readIndex + 1) % readbackBuffers.length;
 
