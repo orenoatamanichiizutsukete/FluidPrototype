@@ -280,7 +280,7 @@ fn fs(
     let G = textureSampleLevel(pressureRead, pressureSampler, uv, 0.0).x;
     let d = textureSample(velocityRead, velSampler, uv);
     
-    return c;
+    return vec4f(0.5 + (b / 2) ,0,0,1) + c;
 }
 
 @compute @workgroup_size(8,8)
@@ -726,7 +726,7 @@ let texel =
         ) * 0.5;
 
     // REMOVE DIVERGENCE
-    vel -= (gradient * 3);
+    vel -= (gradient);
         let pos =
     vec2i(
         i32(gid.x),
@@ -853,7 +853,10 @@ device.createBuffer({
         GPUBufferUsage.UNIFORM |
         GPUBufferUsage.COPY_DST
 });
-
+const nearestSampler = device.createSampler({
+    magFilter: "nearest",
+    minFilter: "nearest",
+});
 const brushBuffer =
 device.createBuffer({
     size: 16,
