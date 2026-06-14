@@ -43,7 +43,7 @@ html, body {
 <div id="RAHPICKER"></div>
 
 <canvas id="c"></canvas>
-
+<script src="https://cdn.jsdelivr.net/npm/winbox@0.2.82/dist/winbox.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@jaames/iro@5"></script>
 
 <script type="module">
@@ -61,6 +61,7 @@ const adapter = await navigator.gpu.requestAdapter();
 const device = await adapter.requestDevice();
 
 const context = canvas.getContext("webgpu");
+
 
 const format = navigator.gpu.getPreferredCanvasFormat();
 
@@ -280,7 +281,7 @@ fn fs(
     let G = textureSampleLevel(pressureRead, pressureSampler, uv, 0.0).x;
     let d = textureSample(velocityRead, velSampler, uv);
     
-    return vec4f(0.5 + (b / 2) ,0,0,1) + c;
+    return vec4f(b ,0,0,1) + c;
 }
 
 @compute @workgroup_size(8,8)
@@ -888,9 +889,7 @@ const soundBuffer = device.createBuffer({
 
 const uniformLayout =
 device.createBindGroupLayout({
-
     entries: [
-
         {
             binding: 0,
             visibility:
@@ -939,12 +938,7 @@ device.createBindGroupLayout({
 
 });
 
-const pressureSampler = device.createSampler({
 
-    magFilter: "nearest",
-    minFilter: "nearest",
-
-});
 const linearSampler =
 device.createSampler({
 
@@ -1000,7 +994,7 @@ const pressureBindA = device.createBindGroup({
         { binding: 0, resource: pressureTexA.createView()},
         { binding: 1, resource: pressureTexB.createView()},
         { binding: 2, resource: divergence.read.createView()},
-        { binding: 3, resource: pressureSampler },
+        { binding: 3, resource: nearestSampler },
         { binding: 4, resource: divergence.write.createView()}
     ]
 });
@@ -1011,7 +1005,7 @@ const pressureBindB = device.createBindGroup({
         { binding: 0, resource: pressureTexB.createView()},
         { binding: 1, resource: pressureTexA.createView()},
         { binding: 2, resource: divergence.write.createView()},
-        { binding: 3, resource: pressureSampler },
+        { binding: 3, resource: nearestSampler },
         { binding: 4, resource: divergence.read.createView()}
     ]
 });
@@ -1044,7 +1038,7 @@ device.createBindGroupLayout({
                 GPUShaderStage.FRAGMENT,
 
             sampler: {
-                type: "filtering"
+                type: "non-filtering"
             }
         }
     ]
@@ -1104,32 +1098,6 @@ device.createBindGroup({
 
 });
 
-function createVelocityBind() {
-
-    return device.createBindGroup({
-        layout: velocityLayout,
-        entries: [
-
-            {
-                binding: 0,
-                resource:
-                    velocity.read.createView()
-            },
-
-            {
-                binding: 1,
-                resource:
-                    velocity.write.createView()
-            },            {
-                binding: 2,
-                resource: linearSampler
-            }
-
-        ]
-
-    });
-
-}
 
 
 let currentPressureBind = pressureBindA;
@@ -1170,7 +1138,7 @@ const velocityBindA = device.createBindGroup({
         },
         {
             binding: 2,
-            resource: linearSampler
+            resource: nearestSampler
         }
     ]
 });
@@ -1187,7 +1155,7 @@ const velocityBindB = device.createBindGroup({
         },
         {
             binding: 2,
-            resource: linearSampler
+            resource: nearestSampler
         }
     ]
 });
@@ -1251,7 +1219,6 @@ device.createComputePipeline({
     }
 
 });
-
 
 
 
@@ -1341,6 +1308,213 @@ const picker =
 new iro.ColorPicker(
     "#RAHPICKER"
 );
+const brushes = [];
+
+const DA = {
+    format: null,
+    shaderCode: null,
+    module: null,
+    texture: null,
+    context: null,
+    blitPipeline: null,
+    bindGroup: null
+};
+
+
+let daBlitPipeline;
+let daBindGroup;
+let daBindLayout;
+let daFormat
+let daShaderCode
+let daModule
+let daTexture
+let daContext
+let daCanvas
+ daTexture = device.createTexture({
+  size: [50, 50, 1],
+  format: "rgba16float",
+  usage: GPUTextureUsage.TEXTURE_BINDING |
+         GPUTextureUsage.COPY_DST |
+         GPUTextureUsage.RENDER_ATTACHMENT
+});
+const TextureList = [];
+initiate()
+
+TextureList.push(velocityTexA)
+
+
+for (let i = 0; i < TextureList.length; i++) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 128;
+    brushes.push(canvas); // <- reference saved  
+    daCanvas = canvas 
+daFormat = navigator.gpu.getPreferredCanvasFormat();
+
+     daContext = daCanvas.getContext("webgpu")
+     daContext.configure({
+    device,
+    format,
+    alphaMode: "opaque"
+});
+}
+
+function initiate(){
+
+
+
+
+
+daShaderCode =  `
+struct VSOut {
+    @builtin(position) position : vec4f,
+    @location(0) uv : vec2f,
+};
+
+@vertex
+fn vs(
+    @builtin(vertex_index) i : u32
+) -> VSOut {
+
+    var pos = array(
+        vec2f(-1.0, -1.0),
+        vec2f( 3.0, -1.0),
+        vec2f(-1.0,  3.0)
+    );
+
+    var uv = array(
+        vec2f(0.0, 1.0),
+        vec2f(2.0, 1.0),
+        vec2f(0.0, -1.0)
+    );
+
+    var out : VSOut;
+    out.position = vec4f(pos[i], 0.0, 1.0);
+    out.uv = uv[i];
+
+    return out;
+}
+
+@fragment
+fn fs(
+    in : VSOut
+) -> @location(0) vec4f {
+    //return textureSample(tex, samp, in.uv);
+
+    return vec4f(1,0,0,1);
+
+    }
+`
+
+daModule = device.createShaderModule({
+    code: daShaderCode
+});
+
+console.log(daModule)
+daBlitPipeline = device.createRenderPipeline({
+    layout: "auto",
+
+    vertex: {
+        module: daModule,
+        entryPoint: "vs"
+    },
+
+    fragment: {
+        module: daModule,
+        entryPoint: "fs",
+        targets: [{
+            format
+        }]
+    },
+
+    primitive: {
+        topology: "triangle-list"
+    }
+});
+daBindLayout = device.createBindGroupLayout({
+    entries: [
+        {
+            binding: 0,
+            visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
+            texture: {
+                sampleType: "float"
+            }
+        },
+        {
+            binding: 1,
+            visibility: GPUShaderStage.FRAGMENT,
+            sampler: {
+                type: "filtering"
+            }
+        }
+    ]
+});
+daBindGroup = device.createBindGroup({
+    layout: daBindLayout,
+
+    entries: [
+        {
+            binding: 0,
+            resource: daTexture.createView()
+        },
+        {
+            binding: 1,
+            resource: device.createSampler({
+                magFilter: "linear",
+                minFilter: "linear"
+            })
+        }
+    ]
+});
+}
+
+function UpdateCanvases(){
+    for (let i = 0; i < TextureList.length; i++) {
+        UpdateCanvas(brushes[i])
+}
+}
+function UpdateCanvas(daCanvas){
+
+
+    
+
+const view = daContext
+    .getCurrentTexture().createView();
+    const encoder = device.createCommandEncoder();
+
+
+
+const pass = encoder.beginRenderPass({
+    colorAttachments: [{
+        view,
+        loadOp: "clear",
+        storeOp: "store"
+    }]
+});
+
+pass.setPipeline(daBlitPipeline);
+pass.setBindGroup(0, daBindGroup);
+pass.draw(3);
+pass.end();
+device.queue.submit([encoder.finish()]);
+
+}
+
+console.log(brushes)
+new WinBox({
+    title: "Brushes",
+    mount: (() => {
+        const div = document.createElement("div");
+
+        brushes.forEach(c => div.appendChild(c));
+   
+        div.style.display = "flex";
+        div.style.gap = "10px";
+        return div;
+    })()
+});
+
+
 
 let mouseX = 0;
 let mouseY = 0;
@@ -1533,11 +1707,18 @@ const soundPipeline = device.createComputePipeline({
 });
 
 const pendingReadbacks = [];
+
+let isMapped = "unmapped";
+
+
+
+
+
+
 async function frame(now) {
 
     currentFrame++;
-    
-    
+    UpdateCanvases()
     frames++;
 
     if (now - lastTime >= 500) {
@@ -1754,8 +1935,8 @@ const item = pendingReadbacks[0];
 
 if (item && item.frame < currentFrame - 2) {
     pendingReadbacks.shift();
-
-    item.buffer.mapAsync(GPUMapMode.READ).then(() => {
+    if(!isMapped){
+            item.buffer.mapAsync(GPUMapMode.READ).then(() => {
         const data = new Uint32Array(item.buffer.getMappedRange());
 
         const velocitySum = data[0];
@@ -1767,9 +1948,11 @@ if (item && item.frame < currentFrame - 2) {
 
 
         }
-
+        isMapped = false
         item.buffer.unmap();
     });
+    }
+
 }
 if(playAudio){
 
@@ -1789,7 +1972,6 @@ readIndex = (readIndex + 1) % readbackBuffers.length;
 
 const err =
     await device.popErrorScope();
-
 
 
 
