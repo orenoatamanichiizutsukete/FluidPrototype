@@ -1366,6 +1366,9 @@ function initiate(){
 
 
 daShaderCode =  `
+
+@group(0) @binding(0) var tex : texture_2d<f32>;
+@group(0) @binding(1) var samp : sampler;
 struct VSOut {
     @builtin(position) position : vec4f,
     @location(0) uv : vec2f,
@@ -1399,10 +1402,7 @@ fn vs(
 fn fs(
     in : VSOut
 ) -> @location(0) vec4f {
-    //return textureSample(tex, samp, in.uv);
-
-    return vec4f(1,0,0,1);
-
+    return textureSample(tex, samp, in.uv);
     }
 `
 
@@ -1411,26 +1411,6 @@ daModule = device.createShaderModule({
 });
 
 console.log(daModule)
-daBlitPipeline = device.createRenderPipeline({
-    layout: "auto",
-
-    vertex: {
-        module: daModule,
-        entryPoint: "vs"
-    },
-
-    fragment: {
-        module: daModule,
-        entryPoint: "fs",
-        targets: [{
-            format
-        }]
-    },
-
-    primitive: {
-        topology: "triangle-list"
-    }
-});
 daBindLayout = device.createBindGroupLayout({
     entries: [
         {
@@ -1455,7 +1435,7 @@ daBindGroup = device.createBindGroup({
     entries: [
         {
             binding: 0,
-            resource: daTexture.createView()
+            resource: velocityTexA.createView()
         },
         {
             binding: 1,
@@ -1466,6 +1446,29 @@ daBindGroup = device.createBindGroup({
         }
     ]
 });
+daBlitPipeline = device.createRenderPipeline({
+    layout: device.createPipelineLayout({
+    bindGroupLayouts: [daBindLayout]
+}),
+
+    vertex: {
+        module: daModule,
+        entryPoint: "vs"
+    },
+
+    fragment: {
+        module: daModule,
+        entryPoint: "fs",
+        targets: [{
+            format
+        }]
+    },
+
+    primitive: {
+        topology: "triangle-list"
+    }
+});
+
 }
 
 function UpdateCanvases(){
