@@ -43,7 +43,6 @@ html, body {
 <div id="RAHPICKER"></div>
 
 <canvas id="c"></canvas>
-<script src="https://cdn.jsdelivr.net/npm/winbox@0.2.82/dist/winbox.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@jaames/iro@5"></script>
 
 <script type="module">
@@ -1246,6 +1245,7 @@ device.createComputePipeline({
     }
 
 });
+
 const TextureList = [];
 
 
@@ -1397,9 +1397,8 @@ device.createBindGroupLayout({
     
         
 }
-
-
     render() {
+
         const encoder =
             this.device.createCommandEncoder();
 
@@ -1570,6 +1569,18 @@ function getSampleType(format) {
 }
 
 TextureList.push(divergence.write);
+TextureList.push(velocityTexA)
+TextureList.push(dyeTexA)
+TextureList.push(divergence.write);
+TextureList.push(velocityTexA)
+TextureList.push(dyeTexA)
+TextureList.push(divergence.write);
+TextureList.push(velocityTexA)
+TextureList.push(dyeTexA)
+TextureList.push(divergence.write);
+TextureList.push(velocityTexA)
+TextureList.push(dyeTexA)
+
 
 for (const texture of TextureList) {
     previews.push(
@@ -1704,7 +1715,7 @@ new WinBox({
     mount: (() => {
         const div = document.createElement("div");
 
-        previews.forEach(preview => {
+        previews.forEach(preview => { 
             div.appendChild(preview.canvas);
         });
 
