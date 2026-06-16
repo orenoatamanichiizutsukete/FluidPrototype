@@ -269,7 +269,10 @@ fn fs(
         fragPos.xy /
         mouseData.canvasSize;
 
+let size = textureDimensions(divergenceRead);
+let coord = vec2i(uv * vec2f(size));
 
+let b = textureLoad(divergenceRead, coord, 0).x;
 
     let c =
         textureSample(
@@ -277,7 +280,7 @@ fn fs(
             dyeSampler,
             uv
         );
-    let b = textureSample(divergenceRead, pressureSampler, uv).x;
+
     let G = textureSampleLevel(pressureRead, pressureSampler, uv, 0.0).x;
     let d = textureSample(velocityRead, velSampler, uv);
     
@@ -1308,12 +1311,13 @@ fn fs(in : VSOut) -> @location(0) vec4f {
     let coord = vec2i(
         in.uv * vec2f(size)
     );
-
-    return textureLoad(
+    let c = textureLoad(
         tex,
         coord,
         0
     );
+
+    return vec4f(c.x * 4, c.y * 4, c.z  * 4,c.w * 4) ;
 }
 `;
                this.module = this.device.createShaderModule({
