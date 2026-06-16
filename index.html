@@ -1270,7 +1270,7 @@ class TexturePreview {
     init() {
         this.shaderCode = `
 @group(0) @binding(0) var tex : texture_2d<f32>;
-@group(0) @binding(1) var samp : sampler;
+
 
 struct VSOut {
     @builtin(position) position : vec4f,
@@ -1302,10 +1302,125 @@ fn vs(
 
 @fragment
 fn fs(in : VSOut) -> @location(0) vec4f {
-    return textureSample(tex, samp, in.uv);
+
+    let size = textureDimensions(tex);
+
+    let coord = vec2i(
+        in.uv * vec2f(size)
+    );
+
+    return textureLoad(
+        tex,
+        coord,
+        0
+    );
 }
 `;
+               this.module = this.device.createShaderModule({
+            code: this.shaderCode
+        });
+        const textureFormat = this.sourceTexture.format
+        const sampleType =
+    getSampleType(textureFormat);
 
+
+     this.bindLayout =
+device.createBindGroupLayout({
+    entries: [{
+        binding:0,
+        visibility:
+            GPUShaderStage.FRAGMENT,
+        texture:{
+            sampleType
+        }
+    }]
+});
+        this.bindLayout =
+            this.device.createBindGroupLayout({
+                entries: [
+                    {
+                        binding: 0,
+                        visibility:
+                            GPUShaderStage.FRAGMENT |
+                            GPUShaderStage.VERTEX,
+                        texture: {
+                            sampleType: sampleType
+                        }
+                    }
+                    
+                ]
+            });
+
+        this.bindGroup =
+            this.device.createBindGroup({
+                layout: this.bindLayout,
+                entries: [
+                    {
+                        binding: 0,
+                        resource:
+                            this.sourceTexture.createView()
+                    }
+                ]
+            });
+
+        this.pipeline =
+            this.device.createRenderPipeline({
+                layout:
+                    this.device.createPipelineLayout({
+                        bindGroupLayouts: [
+                            this.bindLayout
+                        ]
+                    }),
+
+                vertex: {
+                    module: this.module,
+                    entryPoint: "vs"
+                },
+
+                fragment: {
+                    module: this.module,
+                    entryPoint: "fs",
+                    targets: [{
+                        format: this.format
+                    }]
+                },
+
+                primitive: {
+                    topology: "triangle-list"
+                }
+            });
+    
+        
+}
+
+
+    render() {
+        const encoder =
+            this.device.createCommandEncoder();
+
+        const pass =
+            encoder.beginRenderPass({
+                colorAttachments: [{
+                    view:
+                        this.context
+                            .getCurrentTexture()
+                            .createView(),
+                    loadOp: "clear",
+                    storeOp: "store"
+                }]
+            });
+
+        pass.setPipeline(this.pipeline);
+        pass.setBindGroup(0, this.bindGroup);
+
+        pass.draw(3);
+        pass.end();
+
+        this.device.queue.submit([
+            encoder.finish()
+        ]);
+    }
+}
 const computePipeline =
 device.createComputePipeline({
 
@@ -1399,7 +1514,39 @@ let daCanvas
 });
 
 
-TextureList.push(velocityTexA);
+
+function getSampleType(format) {
+
+    switch(format) {
+
+        case "r32float":
+        case "rg32float":
+        case "rgba32float":
+            return "unfilterable-float";
+
+        case "rgba16float":
+        case "rg16float":
+        case "r16float":
+            return "float";
+
+        case "rgba8unorm":
+        case "bgra8unorm":
+            return "float";
+
+        case "rgba32uint":
+            return "uint";
+
+        case "rgba32sint":
+            return "sint";
+
+        default:
+            throw new Error(
+                "Unsupported format: " + format
+            );
+    }
+}
+
+TextureList.push(divergenceTexA);
 
 for (const texture of TextureList) {
     previews.push(
@@ -1520,107 +1667,8 @@ daBlitPipeline = device.createRenderPipeline({
 }
 
 
-        this.module = this.device.createShaderModule({
-            code: this.shaderCode
-        });
+ 
 
-        this.bindLayout =
-            this.device.createBindGroupLayout({
-                entries: [
-                    {
-                        binding: 0,
-                        visibility:
-                            GPUShaderStage.FRAGMENT |
-                            GPUShaderStage.VERTEX,
-                        texture: {
-                            sampleType: "float"
-                        }
-                    },
-                    {
-                        binding: 1,
-                        visibility:
-                            GPUShaderStage.FRAGMENT,
-                        sampler: {
-                            type: "filtering"
-                        }
-                    }
-                ]
-            });
-
-        this.bindGroup =
-            this.device.createBindGroup({
-                layout: this.bindLayout,
-                entries: [
-                    {
-                        binding: 0,
-                        resource:
-                            this.sourceTexture.createView()
-                    },
-                    {
-                        binding: 1,
-                        resource:
-                            this.device.createSampler({
-                                magFilter: "linear",
-                                minFilter: "linear"
-                            })
-                    }
-                ]
-            });
-
-        this.pipeline =
-            this.device.createRenderPipeline({
-                layout:
-                    this.device.createPipelineLayout({
-                        bindGroupLayouts: [
-                            this.bindLayout
-                        ]
-                    }),
-
-                vertex: {
-                    module: this.module,
-                    entryPoint: "vs"
-                },
-
-                fragment: {
-                    module: this.module,
-                    entryPoint: "fs",
-                    targets: [{
-                        format: this.format
-                    }]
-                },
-
-                primitive: {
-                    topology: "triangle-list"
-                }
-            });
-    }
-
-    render() {
-        const encoder =
-            this.device.createCommandEncoder();
-
-        const pass =
-            encoder.beginRenderPass({
-                colorAttachments: [{
-                    view:
-                        this.context
-                            .getCurrentTexture()
-                            .createView(),
-                    loadOp: "clear",
-                    storeOp: "store"
-                }]
-            });
-
-        pass.setPipeline(this.pipeline);
-        pass.setBindGroup(0, this.bindGroup);
-        pass.draw(3);
-        pass.end();
-
-        this.device.queue.submit([
-            encoder.finish()
-        ]);
-    }
-}
 function UpdateCanvases() {
     for (const preview of previews) {
         preview.render();
@@ -1791,7 +1839,7 @@ const dy =
             dy
         ])
     );
-    console.log(picker,"DA POINT")
+
     const c =
         picker.color.rgba;
 
@@ -1843,7 +1891,7 @@ const soundPipeline = device.createComputePipeline({
 
 const pendingReadbacks = [];
 
-let isMapped = "unmapped";
+let isMapped = false;
 
 
 
@@ -2071,6 +2119,7 @@ const item = pendingReadbacks[0];
 if (item && item.frame < currentFrame - 2) {
     pendingReadbacks.shift();
     if(!isMapped){
+        isMapped = true
             item.buffer.mapAsync(GPUMapMode.READ).then(() => {
         const data = new Uint32Array(item.buffer.getMappedRange());
 
