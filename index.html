@@ -1251,6 +1251,8 @@ const TextureList = [];
 
 const previews = [];
 
+const TEXPROTOTYPE = createTexture("rgba16float")
+
 class TexturePreview {
     constructor(device, sourceTexture) {
         this.device = device;
@@ -1273,7 +1275,6 @@ class TexturePreview {
     init() {
         this.shaderCode = `
 @group(0) @binding(0) var tex : texture_2d<f32>;
-
 
 struct VSOut {
     @builtin(position) position : vec4f,
@@ -1414,6 +1415,7 @@ device.createBindGroupLayout({
                 }]
             });
 
+
         pass.setPipeline(this.pipeline);
         pass.setBindGroup(0, this.bindGroup);
 
@@ -1423,7 +1425,24 @@ device.createBindGroupLayout({
         this.device.queue.submit([
             encoder.finish()
         ]);
+        
+        const NewEncoder = device.createCommandEncoder()
+                    const TestPass = NewEncoder.beginRenderPass({
+  colorAttachments: [{
+    view: TEXPROTOTYPE.createView(),
+    loadOp: "clear",
+    clearValue: { r: 0.3, g: 1.0, b: 1.0, a: 1.0 },
+    storeOp: "store",
+  }]
+});
+
+TestPass.end();
+        this.device.queue.submit([
+            NewEncoder.finish()
+        ]);
     }
+
+    
 }
 const computePipeline =
 device.createComputePipeline({
@@ -1550,7 +1569,7 @@ function getSampleType(format) {
     }
 }
 
-TextureList.push(divergenceTexA);
+TextureList.push(divergence.write);
 
 for (const texture of TextureList) {
     previews.push(
