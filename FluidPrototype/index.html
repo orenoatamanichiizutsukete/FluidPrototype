@@ -44,6 +44,10 @@ html, body {
 
 <canvas id="c"></canvas>
 <script src="https://cdn.jsdelivr.net/npm/@jaames/iro@5"></script>
+<script src="../TEXTUREDISPLAYER/TextureDisplayer.js">
+
+    console.log("YEAH")
+</script>
 
 <script type="module">
 
@@ -54,6 +58,8 @@ const canvas = document.getElementById("c");
 
 canvas.width = innerWidth;
 canvas.height = innerHeight;
+
+
 
 const adapter = await navigator.gpu.requestAdapter();
 
@@ -1014,7 +1020,7 @@ const pressureBindB = device.createBindGroup({
 
 const velocityLayout =
 device.createBindGroupLayout({
-    
+
     entries: [
         {
             binding: 0,
