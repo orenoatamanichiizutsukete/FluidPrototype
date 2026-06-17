@@ -1014,9 +1014,8 @@ const pressureBindB = device.createBindGroup({
 
 const velocityLayout =
 device.createBindGroupLayout({
-
+    
     entries: [
-
         {
             binding: 0,
             visibility:
@@ -1161,8 +1160,10 @@ const velocityBindB = device.createBindGroup({
         }
     ]
 });
+
 let currentDyeBind = dyeBindA;
 let currentVelocityBind = velocityBindA;
+
 const projectPipeline =
 device.createComputePipeline({
 
@@ -1195,12 +1196,10 @@ device.createComputePipeline({
                 pressureLayout
             ]
         }),
-
     compute: {
         module: shaderModule,
         entryPoint: "computeDivergence"
     }
-
 });
 const mixPipeline =
 device.createComputePipeline({
@@ -1221,10 +1220,6 @@ device.createComputePipeline({
     }
 
 });
-
-
-
-
 
 const pressurePipeline =
 device.createComputePipeline({
@@ -1248,11 +1243,7 @@ device.createComputePipeline({
 
 const TextureList = [];
 
-
 const previews = [];
-
-const TEXPROTOTYPE = createTexture("rgba16float")
-
 class TexturePreview {
     constructor(device, sourceTexture) {
         this.device = device;
@@ -1414,7 +1405,6 @@ device.createBindGroupLayout({
                 }]
             });
 
-
         pass.setPipeline(this.pipeline);
         pass.setBindGroup(0, this.bindGroup);
 
@@ -1425,20 +1415,7 @@ device.createBindGroupLayout({
             encoder.finish()
         ]);
         
-        const NewEncoder = device.createCommandEncoder()
-                    const TestPass = NewEncoder.beginRenderPass({
-  colorAttachments: [{
-    view: TEXPROTOTYPE.createView(),
-    loadOp: "clear",
-    clearValue: { r: 0.3, g: 1.0, b: 1.0, a: 1.0 },
-    storeOp: "store",
-  }]
-});
 
-TestPass.end();
-        this.device.queue.submit([
-            NewEncoder.finish()
-        ]);
     }
 
     
@@ -1710,21 +1687,27 @@ function UpdateCanvases() {
 }
 
 
-new WinBox({
-    title: "Brushes",
-    mount: (() => {
-        const div = document.createElement("div");
+const panel = document.createElement("div");
 
-        previews.forEach(preview => { 
-            div.appendChild(preview.canvas);
-        });
+panel.style.position = "fixed";
+panel.style.top = "10px";
+panel.style.left = "10px";
+panel.style.zIndex = "10";
 
-        div.style.display = "flex";
-        div.style.gap = "10px";
+panel.style.background = "rgba(0,0,0,0.6)";
+panel.style.padding = "10px";
+panel.style.border = "1px solid rgba(255,255,255,0.2)";
+panel.style.borderRadius = "8px";
 
-        return div;
-    })()
+panel.style.display = "flex";
+panel.style.gap = "10px";
+panel.style.backdropFilter = "blur(6px)";
+
+previews.forEach(preview => {
+    panel.appendChild(preview.canvas); 
 });
+
+document.body.appendChild(panel);
 
 
 
